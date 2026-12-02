@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <path android:fillColor="#FF263238" android:pathData="M0,0h320v180h-320z" />
+    <!-- Remote outline -->
+    <path android:fillColor="#FF80CBC4"
+        android:pathData="M140,30h40a10,10 0,0 1,10 10v100a10,10 0,0 1,-10 10h-40a10,10 0,0 1,-10 -10v-100a10,10 0,0 1,10 -10z" />
+    <path android:fillColor="#FF263238"
+        android:pathData="M160,48m-14,0a14,14 0,1 1,28 0a14,14 0,1 1,-28 0" />
+    <path android:fillColor="#FF263238" android:pathData="M146,78h28v8h-28z" />
+    <path android:fillColor="#FF263238" android:pathData="M146,94h28v8h-28z" />
+    <path android:fillColor="#FF263238" android:pathData="M146,110h28v8h-28z" />
+</vector>

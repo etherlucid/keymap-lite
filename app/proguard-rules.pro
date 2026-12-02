@@ -1,0 +1,3 @@
+-keep class io.github.etherlucid.keymaplite.** { *; }
+-keep class rikka.shizuku.** { *; }
+-keep class moe.shizuku.** { *; }
