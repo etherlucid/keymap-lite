@@ -151,6 +151,8 @@ final class KeyMaps {
         int doublePressDelay = DEFAULT_DOUBLE_PRESS_DELAY;
         /** Why this key map cannot be performed here, or null. */
         String unsupported;
+        /** The key map as stored (Key Mapper format); edits change this and keep unknown fields. */
+        JSONObject raw;
 
         boolean usable() {
             return enabled && unsupported == null && key != null;
@@ -205,14 +207,94 @@ final class KeyMaps {
 
     final List<KeyMap> maps = new ArrayList<>();
     final Map<String, Group> groups = new HashMap<>();
+    /** The whole backup as stored, written back on save. */
+    JSONObject root;
 
     static KeyMaps empty() {
-        return new KeyMaps();
+        KeyMaps result = new KeyMaps();
+        result.root = new JSONObject();
+        try {
+            result.root.put("keymap_db_version", 25);
+            result.root.put("app_version", 297);
+            result.root.put("keymap_list", new JSONArray());
+            result.root.put("groups", new JSONArray());
+        } catch (JSONException ignored) {
+        }
+        return result;
+    }
+
+    String toJson() {
+        return root.toString();
+    }
+
+    KeyMap find(String uid) {
+        for (KeyMap m : maps) if (m.uid.equals(uid)) return m;
+        return null;
+    }
+
+    /** Adds or replaces (by uid) a key map in the stored backup. */
+    void put(JSONObject keyMap) throws JSONException {
+        JSONArray list = root.optJSONArray("keymap_list");
+        if (list == null) root.put("keymap_list", list = new JSONArray());
+        String uid = keyMap.getString("uid");
+        for (int i = 0; i < list.length(); i++) {
+            if (uid.equals(list.getJSONObject(i).optString("uid"))) {
+                list.put(i, keyMap);
+                reparse();
+                return;
+            }
+        }
+        list.put(keyMap);
+        reparse();
+    }
+
+    void remove(String uid) throws JSONException {
+        JSONArray list = root.optJSONArray("keymap_list");
+        if (list == null) return;
+        for (int i = 0; i < list.length(); i++) {
+            if (uid.equals(list.getJSONObject(i).optString("uid"))) {
+                list.remove(i);
+                break;
+            }
+        }
+        reparse();
+    }
+
+    int nextId() {
+        int max = 0;
+        for (KeyMap m : maps) max = Math.max(max, m.id);
+        return max + 1;
+    }
+
+    /** Creates a group and returns its uid. */
+    String addGroup(String name) throws JSONException {
+        JSONArray list = root.optJSONArray("groups");
+        if (list == null) root.put("groups", list = new JSONArray());
+        JSONObject g = new JSONObject();
+        String uid = java.util.UUID.randomUUID().toString();
+        g.put("uid", uid);
+        g.put("name", name);
+        g.put("constraints", new JSONArray());
+        g.put("constraint_mode", CONSTRAINT_MODE_AND);
+        g.put("last_opened_date", System.currentTimeMillis());
+        list.put(g);
+        reparse();
+        return uid;
+    }
+
+    private void reparse() throws JSONException {
+        KeyMaps fresh = parse(root.toString());
+        maps.clear();
+        maps.addAll(fresh.maps);
+        groups.clear();
+        groups.putAll(fresh.groups);
+        root = fresh.root;
     }
 
     static KeyMaps parse(String json) throws JSONException {
         KeyMaps result = new KeyMaps();
         JSONObject root = new JSONObject(json);
+        result.root = root;
 
         JSONArray groups = root.optJSONArray("groups");
         if (groups != null) {
@@ -235,8 +317,9 @@ final class KeyMaps {
         return result;
     }
 
-    private static KeyMap parseKeyMap(JSONObject o) throws JSONException {
+    static KeyMap parseKeyMap(JSONObject o) throws JSONException {
         KeyMap map = new KeyMap();
+        map.raw = o;
         map.id = o.optInt("id");
         map.uid = o.optString("uid");
         map.name = o.isNull("name") ? null : o.optString("name", null);

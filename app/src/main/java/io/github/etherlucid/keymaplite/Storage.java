@@ -60,6 +60,23 @@ final class Storage {
         return maps;
     }
 
+    static void save(Context context, KeyMaps maps) throws IOException {
+        File tmp = new File(context.getFilesDir(), FILE + ".tmp");
+        try (FileOutputStream out = new FileOutputStream(tmp)) {
+            out.write(maps.toJson().getBytes(StandardCharsets.UTF_8));
+        }
+        if (!tmp.renameTo(new File(context.getFilesDir(), FILE))) throw new IOException("Could not save the key maps.");
+    }
+
+    /** Writes a backup Key Mapper can also read: a zip with data.json. */
+    static void exportBackup(KeyMaps maps, java.io.OutputStream out) throws IOException {
+        try (java.util.zip.ZipOutputStream zip = new java.util.zip.ZipOutputStream(out)) {
+            zip.putNextEntry(new ZipEntry("data.json"));
+            zip.write(maps.toJson().getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+        }
+    }
+
     static boolean logKeys(Context context) {
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("log_keys", false);
     }

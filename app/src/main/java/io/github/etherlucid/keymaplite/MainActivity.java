@@ -30,6 +30,7 @@ import rikka.shizuku.Shizuku;
 public final class MainActivity extends Activity {
     private static final int REQUEST_IMPORT = 1;
     private static final int REQUEST_SHIZUKU = 2;
+    private static final int REQUEST_EXPORT = 3;
 
     private LinearLayout content;
     private final Shizuku.OnRequestPermissionResultListener shizukuListener = (code, result) -> runOnUiThread(this::render);
@@ -75,7 +76,9 @@ public final class MainActivity extends Activity {
         buttons.setOrientation(LinearLayout.HORIZONTAL);
         buttons.setPadding(0, dp(12), 0, dp(12));
         content.addView(buttons);
-        Button importButton = button(buttons, "Import Key Mapper backup", v -> startImport());
+        Button addButton = button(buttons, "Add mapping", v -> startActivity(new Intent(this, EditActivity.class)));
+        button(buttons, "Import Key Mapper backup", v -> confirmImport());
+        button(buttons, "Export backup", v -> startExport());
         if (!serviceOn) button(buttons, "Accessibility settings", v -> openAccessibilitySettings());
         if (shizukuRunning && !shizukuOk) button(buttons, "Allow Shizuku", v -> requestShizuku());
         boolean logging = Storage.logKeys(this);
@@ -83,12 +86,12 @@ public final class MainActivity extends Activity {
             Storage.setLogKeys(this, !logging);
             render();
         });
-        importButton.requestFocus();
+        addButton.requestFocus();
 
         KeyMaps maps = Storage.load(this);
         if (maps.maps.isEmpty()) {
-            text("No key maps yet. In Key Mapper, choose \"Back up everything\" and save it, "
-                    + "then import that file here.", 16, Color.LTGRAY);
+            text("No key maps yet. Add one, or import a Key Mapper backup (in Key Mapper: "
+                    + "\"Back up everything\").", 16, Color.LTGRAY);
             return;
         }
 
@@ -124,6 +127,8 @@ public final class MainActivity extends Activity {
 
         TextView row = text(m.label() + "\n" + detail, 15, m.usable() ? Color.WHITE : Color.rgb(0xff, 0xb7, 0x4d));
         row.setFocusable(true);
+        row.setClickable(true);
+        row.setOnClickListener(v -> startActivity(new Intent(this, EditActivity.class).putExtra(EditActivity.EXTRA_UID, m.uid)));
         row.setBackgroundResource(android.R.drawable.list_selector_background);
         row.setPadding(dp(12), dp(8), dp(12), dp(8));
     }
@@ -151,6 +156,33 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private void confirmImport() {
+        int count = Storage.load(this).maps.size();
+        if (count == 0) {
+            startImport();
+            return;
+        }
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Replace your " + count + " mappings?")
+                .setMessage("Importing replaces all current mappings with the ones in the backup. "
+                        + "Export a backup first if you want to keep them.")
+                .setPositiveButton("Import", (d, w) -> startImport())
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    private void startExport() {
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/zip");
+        intent.putExtra(Intent.EXTRA_TITLE, "keymap_lite_" + new java.text.SimpleDateFormat(
+                "yyyyMMdd-HHmmss", java.util.Locale.US).format(new java.util.Date()) + ".zip");
+        try {
+            startActivityForResult(intent, REQUEST_EXPORT);
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(this, "No file picker on this device.", Toast.LENGTH_LONG).show();
+        }
+    }
+
     private void startImport() {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
@@ -166,8 +198,18 @@ public final class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode != REQUEST_IMPORT || resultCode != RESULT_OK || data == null || data.getData() == null) return;
+        if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
         Uri uri = data.getData();
+        if (requestCode == REQUEST_EXPORT) {
+            try (java.io.OutputStream out = getContentResolver().openOutputStream(uri)) {
+                Storage.exportBackup(Storage.load(this), out);
+                Toast.makeText(this, "Backup saved", Toast.LENGTH_LONG).show();
+            } catch (Exception e) {
+                Toast.makeText(this, "Export failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            }
+            return;
+        }
+        if (requestCode != REQUEST_IMPORT) return;
         try (InputStream in = getContentResolver().openInputStream(uri)) {
             KeyMaps maps = Storage.importBackup(this, in);
             RemapService service = RemapService.get();

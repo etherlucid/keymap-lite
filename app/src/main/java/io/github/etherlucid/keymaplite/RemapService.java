@@ -74,6 +74,31 @@ public final class RemapService extends AccessibilityService {
         return instance;
     }
 
+    /** A button press captured for the editor. */
+    static final class Recorded {
+        int keyCode;
+        int scanCode;
+        String deviceName;
+        int vendor;
+        int product;
+    }
+
+    interface Recorder {
+        void onRecorded(Recorded key);
+    }
+
+    private Recorder recorder;
+    private long recordedId = Long.MIN_VALUE;
+
+    /** The next button pressed (on any remote) goes to the editor instead of being remapped. */
+    void startRecording(Recorder callback) {
+        recorder = callback;
+    }
+
+    void stopRecording() {
+        recorder = null;
+    }
+
     @Override
     protected void onServiceConnected() {
         instance = this;
@@ -132,8 +157,26 @@ public final class RemapService extends AccessibilityService {
                     + " device=" + (d == null ? "?" : d.getName()) + (ours ? " (sent by this app)" : "")
                     + " app=" + foregroundPackage);
         }
-        if (keyMaps.maps.isEmpty()) return false;
         long id = ((long) event.getDeviceId() << 32) | (event.getKeyCode() & 0xffffffffL);
+        if (id == recordedId) {
+            if (event.getAction() == KeyEvent.ACTION_UP) recordedId = Long.MIN_VALUE;
+            return true;
+        }
+        if (recorder != null && !ours && event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+            Recorder callback = recorder;
+            recorder = null;
+            recordedId = id;
+            Recorded key = new Recorded();
+            key.keyCode = event.getKeyCode();
+            key.scanCode = event.getScanCode();
+            InputDevice device = event.getDevice();
+            key.deviceName = device == null ? null : device.getName();
+            key.vendor = device == null ? 0 : device.getVendorId();
+            key.product = device == null ? 0 : device.getProductId();
+            handler.post(() -> callback.onRecorded(key));
+            return true;
+        }
+        if (keyMaps.maps.isEmpty()) return false;
 
         switch (event.getAction()) {
             case KeyEvent.ACTION_DOWN:
