@@ -63,8 +63,14 @@ final class KeyMaps {
 
         boolean matchesDevice(InputDevice device) {
             if (evdev) {
-                return device != null && deviceName != null && deviceName.equals(device.getName())
-                        && device.getVendorId() == vendor && device.getProductId() == product;
+                // Key Mapper names the raw input node ("Xiaomi RC Consumer Control"), but Android can
+                // deliver the same remote's buttons from a sibling node ("Xiaomi RC Keyboard"), so
+                // the physical remote is matched by its vendor and product ids.
+                if (device == null) return false;
+                if (vendor > 0 || product > 0) {
+                    return device.getVendorId() == vendor && device.getProductId() == product;
+                }
+                return deviceName != null && deviceName.equals(device.getName());
             }
             if (deviceId == null || ANY_DEVICE.equals(deviceId)) return true;
             if (THIS_DEVICE.equals(deviceId)) return device == null || !device.isExternal();

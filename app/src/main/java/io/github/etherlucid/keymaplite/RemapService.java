@@ -98,6 +98,10 @@ public final class RemapService extends AccessibilityService {
         keyMaps = Storage.load(this);
         presses.clear();
         pendingDouble = null;
+        int usable = 0;
+        for (KeyMaps.KeyMap m : keyMaps.maps) if (m.usable()) usable++;
+        Log.i(Injector.TAG, "loaded " + keyMaps.maps.size() + " key maps (" + usable + " active), shizuku="
+                + (Injector.shizukuGranted() ? "allowed" : Injector.shizukuRunning() ? "not allowed" : "not running"));
     }
 
     @Override
