@@ -104,10 +104,9 @@ final class KeyMaps {
             switch (type) {
                 case "KEY_EVENT": {
                     String name = KeyEvent.keyCodeToString(Integer.parseInt(data)).replace("KEYCODE_", "");
-                    if ((metaState & KeyEvent.META_SHIFT_ON) != 0) name = "Shift+" + name;
-                    if ((metaState & KeyEvent.META_CTRL_ON) != 0) name = "Ctrl+" + name;
-                    if ((metaState & KeyEvent.META_ALT_ON) != 0) name = "Alt+" + name;
-                    return "Key " + name + (holdDown() ? " (hold)" : repeat() ? " (repeat)" : "");
+                    String mods = describeModifiers(metaState);
+                    return "Key " + name + (mods == null ? "" : " with " + mods)
+                            + (holdDown() ? " (hold)" : repeat() ? " (repeat)" : "");
                 }
                 case "APP":
                     return "Open " + (label != null ? label : data);
@@ -115,6 +114,37 @@ final class KeyMaps {
                     return data.replace('_', ' ');
             }
         }
+    }
+
+    /** The modifiers Key Mapper offers for a key action, in its order. */
+    static final int[] MODIFIER_FLAGS = {
+            KeyEvent.META_FUNCTION_ON,
+            KeyEvent.META_CTRL_ON, KeyEvent.META_CTRL_LEFT_ON, KeyEvent.META_CTRL_RIGHT_ON,
+            KeyEvent.META_ALT_ON, KeyEvent.META_ALT_LEFT_ON, KeyEvent.META_ALT_RIGHT_ON,
+            KeyEvent.META_SHIFT_ON, KeyEvent.META_SHIFT_LEFT_ON, KeyEvent.META_SHIFT_RIGHT_ON,
+            KeyEvent.META_META_ON, KeyEvent.META_META_LEFT_ON, KeyEvent.META_META_RIGHT_ON,
+            KeyEvent.META_SYM_ON, KeyEvent.META_CAPS_LOCK_ON, KeyEvent.META_NUM_LOCK_ON,
+            KeyEvent.META_SCROLL_LOCK_ON,
+    };
+    static final String[] MODIFIER_LABELS = {
+            "Function",
+            "Ctrl", "Ctrl (left)", "Ctrl (right)",
+            "Alt", "Alt (left)", "Alt (right)",
+            "Shift", "Shift (left)", "Shift (right)",
+            "Meta", "Meta (left)", "Meta (right)",
+            "Sym", "Caps Lock", "Num Lock",
+            "Scroll Lock",
+    };
+
+    /** "Shift + Ctrl (left)" style list of the modifiers set in a meta state, or null for none. */
+    static String describeModifiers(int metaState) {
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < MODIFIER_FLAGS.length; i++) {
+            if ((metaState & MODIFIER_FLAGS[i]) == 0) continue;
+            if (out.length() > 0) out.append(" + ");
+            out.append(MODIFIER_LABELS[i]);
+        }
+        return out.length() == 0 ? null : out.toString();
     }
 
     static final class Constraint {

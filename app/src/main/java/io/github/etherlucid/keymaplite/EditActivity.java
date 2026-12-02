@@ -156,8 +156,13 @@ public final class EditActivity extends Activity {
 
         StringBuilder actions = new StringBuilder();
         for (KeyMaps.Action a : m.actions) actions.append(actions.length() > 0 ? ", " : "").append(a.describe());
-        row("Action", actions.length() == 0 ? "Not set" : actions.toString(), v -> chooseAction());
         KeyMaps.Action keyAction = m.actions.size() == 1 && "KEY_EVENT".equals(m.actions.get(0).type) ? m.actions.get(0) : null;
+        if (keyAction != null) {
+            // The key alone; its modifiers and hold behaviour have their own rows below.
+            actions.setLength(0);
+            actions.append("Key ").append(KeyEvent.keyCodeToString(Integer.parseInt(keyAction.data)).replace("KEYCODE_", ""));
+        }
+        row("Action", actions.length() == 0 ? "Not set" : actions.toString(), v -> chooseAction());
         if (keyAction != null) {
             row("Modifiers", modifiers(keyAction.metaState), v -> chooseModifiers(keyAction.metaState));
             row("While held", keyAction.holdDown() ? "Hold the key down" : keyAction.repeat() ? "Repeat" : "Press once",
@@ -427,24 +432,21 @@ public final class EditActivity extends Activity {
     }
 
     private static String modifiers(int meta) {
-        List<String> names = new ArrayList<>();
-        if ((meta & KeyEvent.META_SHIFT_ON) != 0) names.add("Shift");
-        if ((meta & KeyEvent.META_CTRL_ON) != 0) names.add("Ctrl");
-        if ((meta & KeyEvent.META_ALT_ON) != 0) names.add("Alt");
-        return names.isEmpty() ? "None" : String.join("+", names);
+        String mods = KeyMaps.describeModifiers(meta);
+        return mods == null ? "None" : mods;
     }
 
     private void chooseModifiers(int meta) {
-        String[] labels = {"Shift", "Ctrl", "Alt"};
-        int[] flags = {KeyEvent.META_SHIFT_ON | KeyEvent.META_SHIFT_LEFT_ON,
-                KeyEvent.META_CTRL_ON | KeyEvent.META_CTRL_LEFT_ON, KeyEvent.META_ALT_ON | KeyEvent.META_ALT_LEFT_ON};
-        boolean[] checked = new boolean[3];
-        for (int i = 0; i < 3; i++) checked[i] = (meta & flags[i]) != 0;
+        String[] labels = KeyMaps.MODIFIER_LABELS;
+        int[] flags = KeyMaps.MODIFIER_FLAGS;
+        boolean[] checked = new boolean[flags.length];
+        for (int i = 0; i < flags.length; i++) checked[i] = (meta & flags[i]) != 0;
         new AlertDialog.Builder(this).setTitle("Modifiers")
                 .setMultiChoiceItems(labels, checked, (d, which, isChecked) -> checked[which] = isChecked)
                 .setPositiveButton("OK", (d, w) -> {
-                    int value = 0;
-                    for (int i = 0; i < 3; i++) if (checked[i]) value |= flags[i];
+                    // Keep any meta bits this list does not show; set exactly the ones ticked.
+                    int value = meta;
+                    for (int i = 0; i < flags.length; i++) value = checked[i] ? value | flags[i] : value & ~flags[i];
                     JSONObject action = action();
                     if (action == null) return;
                     try {
