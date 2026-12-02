@@ -401,6 +401,54 @@ public final class RemapService extends AccessibilityService {
         pendingDouble = null;
     }
 
+    private int virtualDepth;
+
+    /**
+     * Runs a key this app is about to send through the key maps, as if it came from a remote
+     * (Key Mapper sends keys through a virtual device that its own key maps see). The key map
+     * sending it is left out, and chains are limited so two key maps cannot loop forever.
+     *
+     * @return true if a key map took the key, so it should not be sent
+     */
+    boolean dispatchVirtual(KeyEvent event) {
+        if (paused || keyMaps.maps.isEmpty() || virtualDepth >= 4) return false;
+        String source = performingUid == null ? "" : performingUid;
+        long id = ((long) event.getDeviceId() << 32) | (event.getKeyCode() & 0xffffffffL);
+        if (Storage.logKeys(this)) {
+            Log.i(Injector.TAG, "sent key " + KeyEvent.keyCodeToString(event.getKeyCode()) + " action="
+                    + event.getAction() + " checked against key maps, app=" + foregroundPackage);
+        }
+        virtualDepth++;
+        try {
+            if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                if (event.getRepeatCount() > 0) {
+                    Press press = presses.get(id);
+                    return press != null && press.consume;
+                }
+                Press press = match(event, id, source);
+                if (press == null) return false;
+                presses.put(id, press);
+                if (press.longMaps.isEmpty() && press.doubleMaps.isEmpty()) {
+                    press.shortStarted = true;
+                    for (KeyMaps.KeyMap map : press.shortMaps) start(press, map);
+                } else if (!press.longMaps.isEmpty()) {
+                    press.longTimer = () -> {
+                        if (presses.get(press.id) != press) return;
+                        press.longStarted = true;
+                        for (KeyMaps.KeyMap map : press.longMaps) start(press, map);
+                    };
+                    handler.postDelayed(press.longTimer, press.longMaps.get(0).longPressDelay);
+                }
+                return press.consume;
+            }
+            if (event.getAction() == KeyEvent.ACTION_UP) return onUp(id);
+            return false;
+        } finally {
+            virtualDepth--;
+            performingUid = source.isEmpty() ? null : source;
+        }
+    }
+
     void noteInjected(KeyEvent event) {
         Injected entry = new Injected();
         entry.keyCode = event.getKeyCode();

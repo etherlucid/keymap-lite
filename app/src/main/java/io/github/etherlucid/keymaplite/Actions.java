@@ -75,6 +75,9 @@ final class Actions {
     }
 
     static void sendKey(RemapService service, KeyEvent event) {
+        // Keys sent by software skip accessibility services on this system, so other key maps
+        // (like "Home opens my launcher") get to see the key here before it is sent.
+        if (service.dispatchVirtual(event)) return;
         service.noteInjected(event);
         if (!Injector.inject(event)) {
             service.forgetInjected(event);
