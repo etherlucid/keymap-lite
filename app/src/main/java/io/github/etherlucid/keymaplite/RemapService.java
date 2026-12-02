@@ -139,7 +139,9 @@ public final class RemapService extends AccessibilityService {
         CharSequence pkg = event.getPackageName();
         if (pkg == null) return;
         String name = pkg.toString();
-        if (name.equals(getPackageName()) || isInputMethod(name)) return;
+        // This app's own screens count as the app in front (ignoring them left the previous app
+        // "in front", so conditions on it were wrong). The keyboard pops over apps, so it does not.
+        if (isInputMethod(name)) return;
         CharSequence cls = event.getClassName();
         if (cls != null && cls.toString().startsWith("android.widget.Toast")) return;
         foregroundPackage = name;
