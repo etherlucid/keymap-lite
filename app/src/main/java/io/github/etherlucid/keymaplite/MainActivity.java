@@ -69,6 +69,8 @@ public final class MainActivity extends Activity {
         boolean shizukuRunning = Injector.shizukuRunning();
         boolean shizukuOk = Injector.shizukuGranted();
         status("Remapping service", serviceOn ? "On" : "Off: turn on KeyMap Lite in Accessibility settings", serviceOn);
+        boolean paused = Storage.paused(this);
+        if (paused) status("Remapping", "Paused (hold Home 10 seconds, or use the button below, to resume)", false);
         status("Shizuku (to send keys)", shizukuOk ? "Allowed"
                 : shizukuRunning ? "Running, not allowed yet" : "Not running", shizukuOk);
 
@@ -79,6 +81,12 @@ public final class MainActivity extends Activity {
         Button addButton = button(buttons, "Add mapping", v -> startActivity(new Intent(this, EditActivity.class)));
         button(buttons, "Import Key Mapper backup", v -> confirmImport());
         button(buttons, "Export backup", v -> startExport());
+        button(buttons, paused ? "Resume" : "Pause", v -> {
+            RemapService service = RemapService.get();
+            if (service != null) service.setPaused(!paused);
+            else Storage.setPaused(this, !paused);
+            render();
+        });
         if (!serviceOn) button(buttons, "Accessibility settings", v -> openAccessibilitySettings());
         if (shizukuRunning && !shizukuOk) button(buttons, "Allow Shizuku", v -> requestShizuku());
         boolean logging = Storage.logKeys(this);
@@ -94,6 +102,8 @@ public final class MainActivity extends Activity {
                     + "\"Back up everything\").", 16, Color.LTGRAY);
             return;
         }
+        text("Safety switch: hold Home on a remote for 10 seconds to pause or resume all remapping.",
+                14, Color.LTGRAY);
 
         int usable = 0;
         for (KeyMaps.KeyMap m : maps.maps) if (m.usable()) usable++;

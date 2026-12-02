@@ -77,6 +77,14 @@ final class Storage {
         }
     }
 
+    static boolean paused(Context context) {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("paused", false);
+    }
+
+    static void setPaused(Context context, boolean value) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("paused", value).commit();
+    }
+
     static boolean logKeys(Context context) {
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("log_keys", false);
     }

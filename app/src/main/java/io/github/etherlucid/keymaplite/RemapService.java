@@ -30,12 +30,16 @@ import rikka.shizuku.Shizuku;
  */
 public final class RemapService extends AccessibilityService {
     private static final long INJECTED_TTL_MS = 3_000;
+    /** Holding the physical Home button this long pauses or resumes all remapping. */
+    static final long PAUSE_HOLD_MS = 10_000;
 
     private static volatile RemapService instance;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private KeyMaps keyMaps = KeyMaps.empty();
     private String foregroundPackage = "";
     private long lastFailureToast = 0;
+    private boolean paused;
+    private Runnable pauseHoldTimer;
 
     /** Physical presses being handled, by device id and key code. */
     private final Map<Long, Press> presses = new HashMap<>();
@@ -121,8 +125,8 @@ public final class RemapService extends AccessibilityService {
 
     void reload() {
         keyMaps = Storage.load(this);
-        presses.clear();
-        pendingDouble = null;
+        paused = Storage.paused(this);
+        cancelPresses();
         int usable = 0;
         for (KeyMaps.KeyMap m : keyMaps.maps) if (m.usable()) usable++;
         Log.i(Injector.TAG, "loaded " + keyMaps.maps.size() + " key maps (" + usable + " active), shizuku="
@@ -150,6 +154,7 @@ public final class RemapService extends AccessibilityService {
     protected boolean onKeyEvent(KeyEvent event) {
         String sourceUid = takeInjected(event);
         boolean ours = sourceUid != null;
+        if (!ours) trackPauseHold(event);
         if (Storage.logKeys(this)) {
             InputDevice d = event.getDevice();
             Log.i(Injector.TAG, "key " + KeyEvent.keyCodeToString(event.getKeyCode()) + " scan=" + event.getScanCode()
@@ -176,7 +181,7 @@ public final class RemapService extends AccessibilityService {
             handler.post(() -> callback.onRecorded(key));
             return true;
         }
-        if (keyMaps.maps.isEmpty()) return false;
+        if (paused || keyMaps.maps.isEmpty()) return false;
 
         switch (event.getAction()) {
             case KeyEvent.ACTION_DOWN:
@@ -350,6 +355,50 @@ public final class RemapService extends AccessibilityService {
                 performingUid = null;
             }
         }
+    }
+
+    /**
+     * Safety switch that works whatever the key maps do: it watches the physical Home button
+     * before any key map, so holding it for 10 seconds always pauses (or resumes) remapping.
+     */
+    private void trackPauseHold(KeyEvent event) {
+        if (event.getKeyCode() != KeyEvent.KEYCODE_HOME) return;
+        if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+            if (pauseHoldTimer != null) handler.removeCallbacks(pauseHoldTimer);
+            pauseHoldTimer = () -> {
+                pauseHoldTimer = null;
+                setPaused(!paused);
+            };
+            handler.postDelayed(pauseHoldTimer, PAUSE_HOLD_MS);
+        } else if (event.getAction() == KeyEvent.ACTION_UP && pauseHoldTimer != null) {
+            handler.removeCallbacks(pauseHoldTimer);
+            pauseHoldTimer = null;
+        }
+    }
+
+    boolean isPaused() {
+        return paused;
+    }
+
+    void setPaused(boolean value) {
+        paused = value;
+        Storage.setPaused(this, value);
+        cancelPresses();
+        Log.i(Injector.TAG, value ? "remapping paused" : "remapping resumed");
+        Toast.makeText(this, value
+                ? "KeyMap Lite paused: buttons work normally. Hold Home 10 seconds to resume."
+                : "KeyMap Lite resumed", Toast.LENGTH_LONG).show();
+    }
+
+    /** Stops repeats, lets go of held keys and forgets presses in progress. */
+    private void cancelPresses() {
+        for (Press press : new ArrayList<>(presses.values())) {
+            if (press.longTimer != null) handler.removeCallbacks(press.longTimer);
+            release(press);
+        }
+        presses.clear();
+        if (pendingDouble != null && pendingDouble.doubleTimer != null) handler.removeCallbacks(pendingDouble.doubleTimer);
+        pendingDouble = null;
     }
 
     void noteInjected(KeyEvent event) {
