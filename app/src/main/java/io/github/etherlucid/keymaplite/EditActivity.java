@@ -134,6 +134,9 @@ public final class EditActivity extends Activity {
     }
 
     private void render() {
+        // Rebuilding the screen drops focus, so note which row had it and give it back.
+        View focused = content.findFocus();
+        Object focusTag = focused == null ? null : focused.getTag();
         content.removeAllViews();
         KeyMaps.KeyMap m;
         try {
@@ -187,7 +190,8 @@ public final class EditActivity extends Activity {
         button(buttons, "Save", v -> save());
         if (!isNew) button(buttons, "Delete", v -> confirmDelete(m));
         button(buttons, "Cancel", v -> finish());
-        first.requestFocus();
+        View previous = focusTag == null ? null : content.findViewWithTag(focusTag);
+        (previous == null ? first : previous).requestFocus();
     }
 
     private String buttonName(KeyMaps.TriggerKey key) {
@@ -616,6 +620,7 @@ public final class EditActivity extends Activity {
     private Button row(String label, String value, View.OnClickListener listener) {
         Button button = new Button(this);
         button.setText(label + ":  " + value);
+        button.setTag(label);
         button.setAllCaps(false);
         button.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         button.setOnClickListener(listener);

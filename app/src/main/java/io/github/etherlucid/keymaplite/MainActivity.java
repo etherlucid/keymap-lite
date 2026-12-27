@@ -62,6 +62,9 @@ public final class MainActivity extends Activity {
     }
 
     private void render() {
+        // Rebuilding the screen drops focus, so note what had it (by tag) and give it back.
+        View focused = content.findFocus();
+        Object focusTag = focused == null ? null : focused.getTag();
         content.removeAllViews();
         title(getString(R.string.app_name), 26);
 
@@ -81,20 +84,23 @@ public final class MainActivity extends Activity {
         Button addButton = button(buttons, "Add mapping", v -> startActivity(new Intent(this, EditActivity.class)));
         button(buttons, "Import Key Mapper backup", v -> confirmImport());
         button(buttons, "Export backup", v -> startExport());
-        button(buttons, paused ? "Resume" : "Pause", v -> {
+        Button pauseButton = button(buttons, paused ? "Resume" : "Pause", v -> {
             RemapService service = RemapService.get();
             if (service != null) service.setPaused(!paused);
             else Storage.setPaused(this, !paused);
             render();
         });
+        pauseButton.setTag("pause");
         if (!serviceOn) button(buttons, "Accessibility settings", v -> openAccessibilitySettings());
         if (shizukuRunning && !shizukuOk) button(buttons, "Allow Shizuku", v -> requestShizuku());
         boolean logging = Storage.logKeys(this);
-        button(buttons, logging ? "Key log: on" : "Key log: off", v -> {
+        Button logButton = button(buttons, logging ? "Key log: on" : "Key log: off", v -> {
             Storage.setLogKeys(this, !logging);
             render();
         });
+        logButton.setTag("log");
         addButton.requestFocus();
+        restoreFocus(focusTag);
 
         KeyMaps maps = Storage.load(this);
         if (maps.maps.isEmpty()) {
@@ -122,6 +128,12 @@ public final class MainActivity extends Activity {
             title(group[1], 20);
             for (KeyMaps.KeyMap m : inGroup) keyMapRow(m);
         }
+        restoreFocus(focusTag);
+    }
+
+    private void restoreFocus(Object tag) {
+        View view = tag == null ? null : content.findViewWithTag(tag);
+        if (view != null) view.requestFocus();
     }
 
     private void keyMapRow(KeyMaps.KeyMap m) {
@@ -136,6 +148,7 @@ public final class MainActivity extends Activity {
         else if (m.unsupported != null) detail.append("\nSkipped: ").append(m.unsupported);
 
         TextView row = text(m.label() + "\n" + detail, 15, m.usable() ? Color.WHITE : Color.rgb(0xff, 0xb7, 0x4d));
+        row.setTag(m.uid);
         row.setFocusable(true);
         row.setClickable(true);
         row.setOnClickListener(v -> startActivity(new Intent(this, EditActivity.class).putExtra(EditActivity.EXTRA_UID, m.uid)));
